@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-check-own-upload"
+description = "Enables the check_own_upload command without any pre-configured scope."
+commands.allow = ["check_own_upload"]
+
+[[permission]]
+identifier = "deny-check-own-upload"
+description = "Denies the check_own_upload command without any pre-configured scope."
+commands.deny = ["check_own_upload"]

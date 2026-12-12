@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upload-player-stop"
+description = "Enables the upload_player_stop command without any pre-configured scope."
+commands.allow = ["upload_player_stop"]
+
+[[permission]]
+identifier = "deny-upload-player-stop"
+description = "Denies the upload_player_stop command without any pre-configured scope."
+commands.deny = ["upload_player_stop"]

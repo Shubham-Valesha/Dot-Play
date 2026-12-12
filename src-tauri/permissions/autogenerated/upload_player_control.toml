@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upload-player-control"
+description = "Enables the upload_player_control command without any pre-configured scope."
+commands.allow = ["upload_player_control"]
+
+[[permission]]
+identifier = "deny-upload-player-control"
+description = "Denies the upload_player_control command without any pre-configured scope."
+commands.deny = ["upload_player_control"]

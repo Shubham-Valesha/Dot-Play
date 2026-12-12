@@ -4,13 +4,14 @@
  * YouTube player can be joined later by a native engine (local files, Subsonic) without the
  * queue, crossfade, sleep timer or controls knowing which one is playing.
  *
- * Today the only implementation is the hidden YouTube player (youtubeDeck.ts).
+ * The hidden YouTube player (youtubeDeck.ts) plays everything except the listener's own
+ * uploads, which an audio element plays (uploadDeck.ts joins the two into one deck).
  */
 
 export type PlaybackState = "buffering" | "cued" | "ended" | "paused" | "playing" | "unstarted";
 
 /** Where a deck's audio comes from. */
-export type DeckSource = "youtube";
+export type DeckSource = "youtube" | "upload";
 
 /** What a deck is asked to play. */
 export interface DeckTrack {

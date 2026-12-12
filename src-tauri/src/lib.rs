@@ -31,6 +31,7 @@ mod smtc;
 mod thumbnails;
 mod tray;
 mod updater;
+mod upload_player;
 mod ytmusic;
 
 /// The flags every window's web view starts with on Windows. They are the web view
@@ -85,7 +86,10 @@ const MAIN_WINDOW_PERMISSIONS: &[&str] = &[
     "allow-get-library-playlists",
     "allow-get-library-tab",
     "allow-record-playback",
-    "allow-probe-playback",
+    "allow-check-own-upload",
+    "allow-upload-player-load",
+    "allow-upload-player-control",
+    "allow-upload-player-stop",
     "allow-save-queue-session",
     "allow-get-queue-session",
     "allow-get-related-recommendations",
@@ -201,6 +205,7 @@ pub fn run() {
         .manage(updater::PendingUpdate::default())
         .manage(desktop::GlobalKeys::default())
         .manage(remote::RemoteHub::default())
+        .manage(upload_player::UploadPlayers::default())
         // Info and up only: the default (trace) logs every websocket frame and window event, to the
         // terminal, the log file and the web views, which slows the app down.
         .plugin(tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build())
@@ -296,7 +301,10 @@ pub fn run() {
             feed::get_library_playlists,
             feed::get_library_tab,
             playback::record_playback,
-            playback::probe_playback,
+            upload_player::check_own_upload,
+            upload_player::upload_player_load,
+            upload_player::upload_player_control,
+            upload_player::upload_player_stop,
             queue_session::save_queue_session,
             queue_session::get_queue_session,
             recommendations::get_related_recommendations,

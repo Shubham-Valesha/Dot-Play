@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core"
+import { rememberUploads } from "./engine/uploadDeck"
 import { withoutBlocked } from "./blockedArtists"
 import { coverOrFirstSong, firstSongCover, isMissingCover, rememberCover, rememberedCover } from "./playlistCovers"
 
@@ -443,11 +444,10 @@ export async function getLibraryPlaylists(): Promise<HomeFeedResponse> {
 export async function getLibraryTab(tab: "albums" | "artists" | "songs" | "uploads"): Promise<SearchResult[]> {
   if (!isTauriEnvironment()) return []
   const items = await invoke<SearchResult[]>("get_library_tab", { tab })
+  // Uploads play on their own player; knowing them here saves a failed try on YouTube's.
+  if (tab === "uploads") rememberUploads(items.map((item) => item.videoId))
   return items.map(cleanSearchResultMetadata)
 }
-
-/** TEMPORARY (uploads investigation): what YouTube Music says about playing one song, as text. */
-export const probePlayback = (videoId: string) => invoke<string>("probe_playback", { videoId })
 
 const RECENT_SEARCHES_KEY = "dot_music_recent_searches"
 const MAX_RECENT_SEARCHES = 12
