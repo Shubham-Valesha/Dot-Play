@@ -310,14 +310,66 @@ fn library_items(json: &serde_json::Value) -> Vec<crate::models::SearchResult> {
         }
     }
     let mut out = Vec::new();
-    // Only the page body: the header and menus hold no library items.
-    if let Some(contents) = json.get("contents") {
-        walk(contents, &mut out);
+    // Only the page body (or a later page's): the header and menus hold no library items.
+    for body in LIBRARY_BODIES.iter().filter_map(|key| json.get(*key)) {
+        walk(body, &mut out);
     }
     out
 }
 
+/// Where a library response keeps its items: a first page, then the two shapes of a later page.
+const LIBRARY_BODIES: [&str; 3] = ["contents", "continuationContents", "onResponseReceivedActions"];
+/// Pages of one library tab followed before stopping (a page holds about 25 items).
+const MAX_LIBRARY_PAGES: usize = 60;
+
+/// The token that fetches the next page of a library list, wherever the page keeps it.
+fn library_continuation(json: &serde_json::Value) -> Option<String> {
+    fn walk(value: &serde_json::Value) -> Option<String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                let token = map
+                    .get("nextContinuationData")
+                    .and_then(|data| data.get("continuation"))
+                    .or_else(|| map.get("continuationItemRenderer").and_then(|item| item.pointer("/continuationEndpoint/continuationCommand/token")))
+                    .and_then(|token| token.as_str())
+                    .filter(|token| !token.is_empty());
+                match token {
+                    Some(token) => Some(token.to_string()),
+                    None => map.values().find_map(walk),
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().find_map(walk),
+            _ => None,
+        }
+    }
+    LIBRARY_BODIES.iter().filter_map(|key| json.get(*key)).find_map(walk)
+}
+
+/// One page of a library tab: the first by its browse id, a later one by its token.
+async fn library_page(cookies: &Option<String>, browse_id: &str, continuation: Option<&str>) -> Result<serde_json::Value, String> {
+    let mut request = HTTP_CLIENT.post("https://music.youtube.com/youtubei/v1/browse");
+    let body = match continuation {
+        Some(token) => {
+            // The token can contain '%', '=' and '+', so it goes through the query encoder.
+            request = request.query(&[("continuation", token), ("ctoken", token)]);
+            serde_json::json!({ "context": web_remix_context(), "continuation": token })
+        }
+        None => serde_json::json!({ "context": web_remix_context(), "browseId": browse_id }),
+    };
+    attach_youtube_auth(with_ytm_headers(request), cookies)
+        .json(&body)
+        .send()
+        .await
+        .and_then(|res| res.error_for_status())
+        .map_err(|e| format!("Library request failed: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("Failed to read the library: {e}"))
+}
+
 /// One tab of the signed-in user's library: "albums", "artists" (subscriptions) or "songs".
+/// The whole list, following the page's "next page" tokens; a later page that fails ends the
+/// list there instead of losing what was already read.
 #[tauri::command]
 pub(crate) async fn get_library_tab(
     state: State<'_, SessionState>,
@@ -328,18 +380,20 @@ pub(crate) async fn get_library_tab(
     if maybe_cookies.is_none() {
         return Err("Sign in to see your library".to_string());
     }
-    let body = serde_json::json!({ "context": web_remix_context(), "browseId": browse_id });
-    let request = with_ytm_headers(HTTP_CLIENT.post("https://music.youtube.com/youtubei/v1/browse"));
-    let json: serde_json::Value = attach_youtube_auth(request, &maybe_cookies)
-        .json(&body)
-        .send()
-        .await
-        .and_then(|res| res.error_for_status())
-        .map_err(|e| format!("Library request failed: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Failed to read the library: {e}"))?;
-    Ok(library_items(&json))
+    let first = library_page(&maybe_cookies, browse_id, None).await?;
+    let mut items = library_items(&first);
+    let mut next = library_continuation(&first);
+    for _ in 1..MAX_LIBRARY_PAGES {
+        let Some(token) = next.take() else { break };
+        let Ok(page) = library_page(&maybe_cookies, browse_id, Some(&token)).await else { break };
+        let more = library_items(&page);
+        if more.is_empty() {
+            break;
+        }
+        items.extend(more);
+        next = library_continuation(&page);
+    }
+    Ok(items)
 }
 
 #[cfg(test)]
@@ -379,5 +433,38 @@ mod tests {
         let titles: Vec<String> = library_items(&page).into_iter().map(|i| i.title).collect();
         assert_eq!(titles, ["Discovery", "One More Time"]);
         assert!(library_items(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn next_page_token_is_found_in_every_shape() {
+        // A grid's own continuations (albums), a shelf's (songs), and the newer trailing item.
+        let grid = json!({ "contents": { "sectionListRenderer": { "contents": [
+            { "gridRenderer": { "items": [], "continuations": [{ "nextContinuationData": { "continuation": "GRID" } }] } },
+        ] } } });
+        assert_eq!(library_continuation(&grid).as_deref(), Some("GRID"));
+        let shelf = json!({ "continuationContents": { "musicShelfContinuation": {
+            "contents": [], "continuations": [{ "nextContinuationData": { "continuation": "SHELF" } }],
+        } } });
+        assert_eq!(library_continuation(&shelf).as_deref(), Some("SHELF"));
+        let appended = json!({ "onResponseReceivedActions": [{ "appendContinuationItemsAction": { "continuationItems": [
+            { "continuationItemRenderer": { "continuationEndpoint": { "continuationCommand": { "token": "ITEM" } } } },
+        ] } }] });
+        assert_eq!(library_continuation(&appended).as_deref(), Some("ITEM"));
+        // The last page has none; a token outside the page body (a sort menu's) doesn't count.
+        let last = json!({ "header": { "nextContinuationData": { "continuation": "MENU" } }, "continuationContents": { "gridContinuation": { "items": [] } } });
+        assert_eq!(library_continuation(&last), None);
+    }
+
+    #[test]
+    fn later_pages_give_their_items_too() {
+        let card = |title: &str| json!({ "musicTwoRowItemRenderer": {
+            "title": { "runs": [{ "text": title }] },
+            "subtitle": { "runs": [{ "text": "Album" }] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_album" } },
+        } });
+        let grid_page = json!({ "continuationContents": { "gridContinuation": { "items": [card("Homework"), card("Discovery")] } } });
+        assert_eq!(library_items(&grid_page).iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["Homework", "Discovery"]);
+        let appended = json!({ "onResponseReceivedActions": [{ "appendContinuationItemsAction": { "continuationItems": [card("Alive 2007")] } }] });
+        assert_eq!(library_items(&appended).len(), 1);
     }
 }

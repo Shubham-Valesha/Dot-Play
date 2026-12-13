@@ -210,6 +210,18 @@ svg {
   font-size: 14px;
 }
 
+/* A round button that is only its icon (the Discord link in the top bar). */
+.btn-icon {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+
+.nav-actions .btn-star {
+  padding: 0 12px;
+  gap: 7px;
+}
+
 /* ---------- Hero ---------- */
 
 .hero {
@@ -970,6 +982,236 @@ svg {
 
 .footer-links a:hover {
   color: var(--ink);
+}
+
+/* ---------- Community ---------- */
+
+.community {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.community-card {
+  display: flex;
+  flex-direction: column;
+  padding: 32px 28px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+}
+
+.community-card > svg {
+  color: var(--red);
+}
+
+.community-card h3 {
+  margin: 18px 0 10px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.community-card p {
+  margin: 0 0 26px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--dim);
+}
+
+.community-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.upi-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.upi-label {
+  color: var(--faint);
+}
+
+.upi-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-decoration: none;
+}
+
+.upi-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.upi-copy:hover {
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+/* ---------- Snow (winter only) ---------- */
+
+.snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.snow-toggle {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 41;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 10, 10, 0.72);
+  color: var(--dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.snow-toggle:hover,
+.snow-toggle.is-on {
+  color: var(--ink);
+}
+
+.snow-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+/* Snow settles on the buttons: a lumpy cap on the top edge, knocked off by a press. */
+
+[data-snow]:not(.bento-tile),
+[data-snow-host] {
+  position: relative;
+}
+
+.btn-snow {
+  position: absolute;
+  top: -24px;
+  left: 0;
+  right: 0;
+  height: 33px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* A card that clips its contents has its snow beside it, placed over its top edge. */
+.btn-snow--outside {
+  right: auto;
+  z-index: 2;
+}
+
+.btn-snow svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Hidden while a card is sheltered under another card. */
+.btn-snow.is-snow-hidden {
+  display: none;
+}
+
+/* One quick jolt when a snowy button is pressed. */
+.is-snow-hit {
+  animation: btn-snow-jolt 200ms cubic-bezier(0.36, 0.07, 0.24, 1);
+}
+
+@keyframes btn-snow-jolt {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(0, 2px, 0) rotate(-0.6deg) scale(0.985);
+  }
+  60% {
+    transform: translate3d(0, -1px, 0) rotate(0.4deg) scale(1.004);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Small flakes shed while brushing the snow. */
+.btn-snow-flake {
+  position: absolute;
+  width: var(--size, 3px);
+  height: var(--size, 3px);
+  margin: calc(var(--size, 3px) * -0.5) 0 0 calc(var(--size, 3px) * -0.5);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  opacity: 0;
+  pointer-events: none;
+  animation: btn-snow-fall 460ms cubic-bezier(0.38, 0.1, 0.62, 1) forwards;
+}
+
+/* The pieces of snow knocked loose: they drop, scatter a little and fade out. */
+.btn-snow-chunk {
+  position: absolute;
+  width: var(--size, 4px);
+  height: var(--size, 4px);
+  margin: calc(var(--size, 4px) * -0.5) 0 0 calc(var(--size, 4px) * -0.5);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(126, 150, 178, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  animation: btn-snow-fall 620ms cubic-bezier(0.38, 0.1, 0.62, 1) var(--delay, 0ms) forwards;
+}
+
+@keyframes btn-snow-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(calc(var(--dx, 0px) * 0.7), calc(var(--dy, 40px) * 0.3), 0) rotate(calc(var(--rot, 90deg) * 0.5)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 0px), var(--dy, 40px), 0) rotate(var(--rot, 90deg)) scale(0.65);
+  }
+}
+
+@media (max-width: 640px) {
+  .community {
+    grid-template-columns: 1fr;
+  }
+
+  .snow-toggle span {
+    display: none;
+  }
 }
 
 .footer-note {

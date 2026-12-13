@@ -165,8 +165,10 @@ function Sidebar() {
 export function HeroDemo() {
   return (
     <Stage
-      width={1080}
-      height={560}
+      // The window is 1180 wide with a 40px gutter each side: the stage holds all of it, so
+      // both of its sides show their rounded corners. It bleeds off the bottom on purpose.
+      width={1260}
+      height={640}
       compact={{ below: 760, width: 358, height: 470 }}
       initial={initial}
       poster={{ line: 1, word: 3, style: "vinyl" }}

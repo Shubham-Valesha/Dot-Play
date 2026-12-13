@@ -11,6 +11,15 @@
 set -eu
 
 NOTES="${1:?usage: scripts/release.sh <notes.md>}"
+
+# Last.fm scrobbling is compiled in only when both keys are set; 1.8.0 shipped without it.
+if [ -z "${DOT_LASTFM_API_KEY:-}" ] || [ -z "${DOT_LASTFM_API_SECRET:-}" ]; then
+  if [ -z "${ALLOW_NO_LASTFM:-}" ]; then
+    echo "DOT_LASTFM_API_KEY and DOT_LASTFM_API_SECRET are not set: this build would have no Last.fm." >&2
+    echo "Set both, or run with ALLOW_NO_LASTFM=1 to build without it." >&2
+    exit 1
+  fi
+fi
 REPO="ansh-logics/Dot-Play"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"

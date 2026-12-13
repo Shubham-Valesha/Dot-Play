@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLocalPlaylist, isLocalPlaylistId, toCard, toPlaylistDetails, type ExternalPlaylist, type TrackMatch } from "./imports";
+import { buildLocalPlaylist, isLocalPlaylistId, localCover, toCard, toPlaylistDetails, type ExternalPlaylist, type TrackMatch } from "./imports";
 
 const source: ExternalPlaylist = {
   source: "spotify",
@@ -25,6 +25,15 @@ const match: TrackMatch = {
 };
 
 describe("imported playlists", () => {
+  it("borrows a song's picture when the import has no cover", () => {
+    const bare = { ...buildLocalPlaylist({ ...source, coverUrl: "", tracks: source.tracks.map((t) => ({ ...t, coverUrl: undefined })) }, [null, match]), id: "local:csv" };
+    expect(localCover(bare)).toBe(match.thumbnailUrl);
+    expect(toCard(bare).thumbnailUrl).toBe(match.thumbnailUrl);
+    expect(toPlaylistDetails(bare).thumbnailUrl).toBe(match.thumbnailUrl);
+    expect(localCover({ ...bare, cover: "data:image/png;base64,AA" })).toBe("data:image/png;base64,AA");
+    expect(localCover({ ...bare, tracks: [] })).toBe("");
+  });
+
   const local = { ...buildLocalPlaylist(source, [match, null]), id: "local:abc" };
 
   it("keeps the source's details and each song's match", () => {

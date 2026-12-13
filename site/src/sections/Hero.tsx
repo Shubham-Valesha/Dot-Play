@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { Download } from "lucide-react";
-import { VISITOR_PLATFORM, downloadFor, visitorDownload, type RepoInfo } from "../lib/github";
+import { VISITOR_PLATFORM, downloadFor, downloadsLabel, visitorDownload, type RepoInfo } from "../lib/github";
 import { StarButton } from "./Nav";
 import { HeroDemo } from "../demos/HeroDemo";
 
@@ -57,7 +57,7 @@ export function Hero({ info }: { info: RepoInfo }) {
           <StarButton stars={info.stars} className="btn-lg" />
         </div>
         <p className="hero-meta">
-          {main.version ?? "Latest release"} · {main.meta}
+          <strong className="hero-downloads">{downloadsLabel(info.downloads)} downloads</strong> · {main.version ?? "Latest release"} · {main.meta}
         </p>
         <p className="hero-alt">
           Also available: <a href={other.url}>{other.label.replace("Download for ", "")}</a>

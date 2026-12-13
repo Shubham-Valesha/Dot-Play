@@ -570,6 +570,23 @@ body,
 }
 .im-art-meta .im-progress-times { justify-content: space-between; }
 
+/* Shown over the artwork when the lyrics view has no synced lyrics to show. */
+.im-no-lyrics {
+  position: fixed;
+  top: 4vmin;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.5em 1.1em;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: clamp(12px, 1.6vmin, 18px);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---------- Controls ---------- */
 
 /* Along the top edge: the bottom is where the song sits on every layout. */

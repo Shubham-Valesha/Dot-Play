@@ -169,6 +169,19 @@ export function buildLocalPlaylist(source: ExternalPlaylist, matches: (TrackMatc
   }
 }
 
+/**
+ * The picture for a saved import: its own cover, else the first song that has one (the
+ * source's artwork first, then the matched song's). A pasted list or a CSV has no cover.
+ */
+export function localCover(local: LocalPlaylist): string {
+  if (local.cover) return local.cover
+  for (const t of local.tracks) {
+    const art = t.coverUrl || t.match?.thumbnailUrl
+    if (art) return art
+  }
+  return ""
+}
+
 /** A saved import as the playlist page shows it. Songs keep their original names. */
 export function toPlaylistDetails(local: LocalPlaylist): PlaylistDetails {
   const tracks: PlaylistTrack[] = local.tracks.map((t) => ({
@@ -188,7 +201,7 @@ export function toPlaylistDetails(local: LocalPlaylist): PlaylistDetails {
     author: local.owner,
     artist: local.owner || undefined,
     kind: local.kind,
-    thumbnailUrl: local.cover || tracks.find((t) => t.thumbnailUrl)?.thumbnailUrl || "",
+    thumbnailUrl: localCover(local),
     trackCount: found === tracks.length ? count : `${found} of ${count} found`,
     tracks,
     source: local.source,
@@ -201,7 +214,7 @@ export function toCard(local: LocalPlaylist): SearchResult {
     videoId: "",
     title: local.title,
     artist: `From ${SOURCE_NAMES[local.source] ?? "elsewhere"} · ${local.tracks.length} songs`,
-    thumbnailUrl: local.cover || local.tracks.find((t) => t.coverUrl)?.coverUrl || "",
+    thumbnailUrl: localCover(local),
     playlistId: local.id,
     itemType: "playlist",
   }

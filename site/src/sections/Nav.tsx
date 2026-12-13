@@ -1,4 +1,5 @@
-import { Star } from "lucide-react";
+import { MessagesSquare, Star } from "lucide-react";
+import { DISCORD_URL } from "../lib/community";
 import { REPO_URL, visitorDownload, type RepoInfo } from "../lib/github";
 
 export function Logo() {
@@ -9,12 +10,20 @@ export function Logo() {
   );
 }
 
-export function StarButton({ stars, className = "" }: { stars: number | null; className?: string }) {
+/** `compact` is the top bar's version: the star and the count, with the words as its label. */
+export function StarButton({ stars, className = "", compact = false }: { stars: number | null; className?: string; compact?: boolean }) {
   return (
-    <a className={`btn btn-ghost ${className}`} href={REPO_URL} target="_blank" rel="noreferrer">
+    <a
+      className={`btn btn-ghost ${compact ? "btn-star " : ""}${className}`}
+      href={REPO_URL}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={compact ? "Star on GitHub" : undefined}
+      title={compact ? "Star on GitHub" : undefined}
+    >
       <Star size={16} />
-      Star on GitHub
-      {stars !== null && <span className="btn-count">{stars.toLocaleString()}</span>}
+      {compact ? (stars !== null ? stars.toLocaleString() : "Star") : "Star on GitHub"}
+      {!compact && stars !== null && <span className="btn-count">{stars.toLocaleString()}</span>}
     </a>
   );
 }
@@ -24,15 +33,16 @@ export function Nav({ info }: { info: RepoInfo }) {
     <header className="nav">
       <Logo />
       <nav className="nav-links" aria-label="Sections">
-        <a href="#styles">Styles</a>
         <a href="#features">Features</a>
-        <a href="#together">Listen Together</a>
-        <a href="#immersive">Immersive</a>
         <a href="#install">Install</a>
+        <a href="#community">Community</a>
         <a href="#faq">FAQ</a>
       </nav>
       <div className="nav-actions">
-        <StarButton stars={info.stars} className="hide-sm" />
+        <a className="btn btn-ghost btn-icon hide-sm" href={DISCORD_URL} target="_blank" rel="noreferrer" aria-label="Join the Discord" title="Join the Discord">
+          <MessagesSquare size={16} />
+        </a>
+        <StarButton stars={info.stars} className="hide-sm" compact />
         <a className="btn btn-red btn-sm" href={visitorDownload(info).url}>
           Download
         </a>

@@ -1,3 +1,4 @@
+import { DISCORD_URL } from "../lib/community";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { animate, motion, useInView, useReducedMotion } from "motion/react";
 import { Check, Copy, Download, FolderInput, ShieldCheck, Terminal } from "lucide-react";
@@ -262,7 +263,7 @@ export const FAQ = [
     a: "Paste a public playlist or album link from Spotify, Apple Music, Deezer or YouTube, or a plain list of songs, in Library → Import Playlist. Each song is matched on YouTube Music and the playlist is kept on your computer. Spotify shares the first 100 songs of a playlist.",
   },
   { q: "Is there a Linux version?", a: "Not yet. dot(.)music runs on Mac and Windows today." },
-  { q: "Found a bug or have an idea?", a: "Open an issue on GitHub. Feedback is very welcome." },
+  { q: "Found a bug or have an idea?", a: "Open an issue on GitHub, or tell us on the Discord (the link is in the Community section). Feedback is very welcome." },
 ];
 
 export function Faq() {
@@ -313,6 +314,7 @@ export function Footer() {
         <a href={REPO_URL}>GitHub</a>
         <a href={RELEASES_URL}>Releases</a>
         <a href={ISSUES_URL}>Report an issue</a>
+        <a href={DISCORD_URL}>Discord</a>
       </nav>
       <nav className="footer-links footer-guides" aria-label="Guides">
         {GUIDE_LINKS.map((link) => (

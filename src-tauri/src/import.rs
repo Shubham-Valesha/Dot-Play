@@ -92,13 +92,18 @@ pub struct LocalPlaylist {
 
 #[tauri::command]
 pub(crate) async fn fetch_external_playlist(input: String) -> Result<ExternalPlaylist, String> {
-    let input = input.trim();
+    // A file saved by a spreadsheet can start with a byte-order mark.
+    let input = input.trim().trim_start_matches('\u{feff}').trim();
     if input.is_empty() {
         return Err("Paste a playlist link or a list of songs".into());
     }
     let looks_like_link = !input.contains('\n') && (input.starts_with("http") || input.starts_with("spotify:"));
     if !looks_like_link {
-        return parse_text_list(input);
+        return match parse_csv_list(input) {
+            Some(list) if list.tracks.is_empty() => Err("That file has no songs in it".into()),
+            Some(list) => Ok(list),
+            None => parse_text_list(input),
+        };
     }
 
     let url = resolve_short_link(input).await?;
@@ -420,6 +425,98 @@ fn parse_text_list(input: &str) -> Result<ExternalPlaylist, String> {
         owner: String::new(),
         cover_url: String::new(),
         total: None,
+        tracks,
+    })
+}
+
+/// CSV text as rows of fields. Handles quoted fields, doubled quotes and line breaks inside quotes.
+fn csv_rows(text: &str, delimiter: char) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            if c != '"' {
+                field.push(c);
+            } else if chars.peek() == Some(&'"') {
+                field.push('"');
+                chars.next();
+            } else {
+                quoted = false;
+            }
+        } else if c == '"' && field.is_empty() {
+            quoted = true;
+        } else if c == delimiter {
+            row.push(std::mem::take(&mut field));
+        } else if c == '\n' || c == '\r' {
+            if c == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            row.push(std::mem::take(&mut field));
+            rows.push(std::mem::take(&mut row));
+        } else {
+            field.push(c);
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
+
+/// The first header cell that carries one of `names`, trying the names in order.
+fn csv_column(header: &[String], names: &[&str]) -> Option<usize> {
+    names.iter().find_map(|name| header.iter().position(|h| h.trim().eq_ignore_ascii_case(name)))
+}
+
+/// A playlist exported as CSV (Exportify, TuneMyMusic, Soundiiz, a spreadsheet): a header row
+/// with a song-title column, then one song per row. `None` when the text isn't such a file.
+fn parse_csv_list(input: &str) -> Option<ExternalPlaylist> {
+    let first = input.lines().next()?;
+    let delimiter = [',', ';', '\t'].into_iter().max_by_key(|d| first.matches(*d).count())?;
+    let mut rows = csv_rows(input, delimiter).into_iter();
+    let header = rows.next()?;
+    if header.len() < 2 {
+        return None;
+    }
+    let title_at = csv_column(&header, &["track name", "track title", "song name", "title", "song", "track", "name"])?;
+    let artist_at = csv_column(&header, &["artist name(s)", "artist name", "artist names", "artist(s)", "artists", "artist"]);
+    let album_at = csv_column(&header, &["album name", "album"]);
+    let duration_at = csv_column(&header, &["duration (ms)", "track duration (ms)", "duration_ms"]);
+    let cell = |row: &[String], at: Option<usize>| at.and_then(|i| row.get(i)).map(|s| s.trim()).unwrap_or("").to_string();
+
+    let mut tracks: Vec<ExternalTrack> = rows
+        .filter_map(|row| {
+            let title = cell(&row, Some(title_at));
+            if title.is_empty() {
+                return None;
+            }
+            let album = cell(&row, album_at);
+            // Exportify separates several artists with ";".
+            let artist = cell(&row, artist_at).split(';').map(str::trim).filter(|a| !a.is_empty()).collect::<Vec<_>>().join(", ");
+            Some(ExternalTrack {
+                title,
+                artist,
+                album: (!album.is_empty()).then_some(album),
+                duration_ms: cell(&row, duration_at).parse().ok(),
+                cover_url: None,
+            })
+        })
+        .collect();
+    let found = tracks.len();
+    tracks.truncate(MAX_TEXT_LINES);
+    Some(ExternalPlaylist {
+        source: "text".into(),
+        source_url: String::new(),
+        kind: "Playlist".into(),
+        title: "Imported Songs".into(),
+        description: String::new(),
+        owner: String::new(),
+        cover_url: String::new(),
+        total: (found > MAX_TEXT_LINES).then_some(found as u32),
         tracks,
     })
 }
@@ -842,5 +939,46 @@ mod tests {
         assert_eq!(base64(b"Man"), "TWFu");
         assert_eq!(base64(b"Ma"), "TWE=");
         assert_eq!(base64(b"M"), "TQ==");
+    }
+
+    #[test]
+    fn exportify_csv_is_read_by_its_columns() {
+        let csv = "\u{feff}\"Track URI\",\"Track Name\",\"Album Name\",\"Artist Name(s)\",\"Duration (ms)\"\r\n\
+            \"spotify:track:1\",\"Hello, Goodbye\",\"Magical Mystery Tour\",\"The Beatles\",\"208840\"\r\n\
+            \"spotify:track:2\",\"Say \"\"So\"\"\",\"Hot Pink\",\"Doja Cat;Nicki Minaj\",\"237893\"\r\n\
+            \"spotify:track:3\",\"\",\"\",\"\",\"\"\r\n";
+        let list = parse_csv_list(csv.trim_start_matches('\u{feff}')).unwrap();
+        assert_eq!(list.tracks.len(), 2);
+        assert_eq!(list.tracks[0].title, "Hello, Goodbye");
+        assert_eq!(list.tracks[0].artist, "The Beatles");
+        assert_eq!(list.tracks[0].album.as_deref(), Some("Magical Mystery Tour"));
+        assert_eq!(list.tracks[0].duration_ms, Some(208840));
+        assert_eq!(list.tracks[1].title, "Say \"So\"");
+        assert_eq!(list.tracks[1].artist, "Doja Cat, Nicki Minaj");
+        assert_eq!(list.total, None);
+    }
+
+    #[test]
+    fn other_csv_shapes_and_plain_lists() {
+        // TuneMyMusic's header, and a semicolon file from a spreadsheet.
+        let tune = parse_csv_list("Track name, Artist name, Album, Playlist name\nYellow,Coldplay,Parachutes,Mix\n").unwrap();
+        assert_eq!((tune.tracks[0].title.as_str(), tune.tracks[0].artist.as_str()), ("Yellow", "Coldplay"));
+        let semi = parse_csv_list("Title;Artist\nBairan;Banjaare\n").unwrap();
+        assert_eq!((semi.tracks[0].title.as_str(), semi.tracks[0].artist.as_str()), ("Bairan", "Banjaare"));
+        // A header with no rows is a CSV with nothing in it; a song list is not a CSV.
+        assert!(parse_csv_list("Title,Artist\n").unwrap().tracks.is_empty());
+        assert!(parse_csv_list("Coldplay - Yellow\nAdele - Hello, again\n").is_none());
+        assert!(parse_csv_list("Hello, Adele\nYellow, Coldplay\n").is_none());
+    }
+
+    #[test]
+    fn long_csv_is_cut_and_says_how_many_it_had() {
+        let mut csv = String::from("Title,Artist\n");
+        for i in 0..(MAX_TEXT_LINES + 20) {
+            csv.push_str(&format!("Song {i},Someone\n"));
+        }
+        let list = parse_csv_list(&csv).unwrap();
+        assert_eq!(list.tracks.len(), MAX_TEXT_LINES);
+        assert_eq!(list.total, Some((MAX_TEXT_LINES + 20) as u32));
     }
 }

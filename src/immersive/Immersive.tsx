@@ -158,6 +158,8 @@ export function Immersive() {
     : (view === "lyrics" || view === "kinetic") && lyrics.status === "none"
       ? "art"
       : view;
+  // Say why the artwork is showing when the lyrics were asked for.
+  const lyricsMissing = !!np && shown === "art" && view !== "art";
 
   // The real beat, while Kinetic is on screen and playing.
   const beatActive = shown === "kinetic" && !!np?.isPlaying && beatSync && !reduceMotion;
@@ -204,6 +206,11 @@ export function Immersive() {
           ) : (
             <ArtScreen np={np} now={now} position={position} skin={skin} art={art} zoom={zoom} />
           ))}
+        {lyricsMissing && (
+          <p className="im-no-lyrics" role="status">
+            No synced lyrics for this song
+          </p>
+        )}
       </div>
       {/* film grain over the kinetic view, like an edited video; outside .im-content so it blends with the backdrop */}
       {shown === "kinetic" && <div className="kl-grain" ref={grainRef} aria-hidden style={{ "--kl-grain": MOODS[songMood.mood].grain } as CSSProperties} />}
