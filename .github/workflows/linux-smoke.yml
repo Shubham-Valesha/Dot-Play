@@ -1,0 +1,32 @@
+# Re-runs the Linux smoke test alone, on the .deb the last Linux build made, when only the
+# test changed. Takes a couple of minutes instead of a full build.
+name: Linux smoke test
+
+on:
+  push:
+    branches: [feat/linux-build]
+    paths: [scripts/linux-smoke.sh, .github/workflows/linux-smoke.yml]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: The last Linux build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow linux-build.yml --branch feat/linux-build --json databaseId,conclusion -q '[.[] | select(.conclusion=="success")][0].databaseId')
+          gh run download "$run" -n dot-music-linux -D build
+
+      - name: Smoke test on a virtual screen
+        run: sh scripts/linux-smoke.sh build/deb/*.deb
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dot-music-linux-smoke
+          path: smoke/
+          if-no-files-found: warn
