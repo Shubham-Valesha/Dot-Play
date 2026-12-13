@@ -19,6 +19,8 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(8);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const AVAILABLE_EVENT: &str = "update-available";
+// Only the non-Linux download path emits progress; Linux installs update through pacman.
+#[cfg(not(target_os = "linux"))]
 const PROGRESS_EVENT: &str = "update-progress";
 
 /// The update found by the last check, kept until it is installed.
