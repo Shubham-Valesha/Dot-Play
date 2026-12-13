@@ -5,12 +5,14 @@
 set -u
 DEB="${1:?usage: scripts/linux-smoke.sh <dot-music.deb>}"
 
+mkdir -p smoke
 sudo apt-get update -qq
 sudo apt-get install -y -qq xvfb xdotool imagemagick pulseaudio dbus-x11 x11-utils openbox \
   gstreamer1.0-tools gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav > /dev/null
-sudo apt-get install -y -qq "$DEB" > /dev/null
+# A bare path would be read as a package name: apt needs it absolute.
+sudo apt-get install -y -qq "$(realpath "$DEB")" > /dev/null
+command -v dot-music > /dev/null || { echo "the app did not install" > smoke/app.log; exit 1; }
 
-mkdir -p smoke
 export DISPLAY=:99
 Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &
 sleep 2
