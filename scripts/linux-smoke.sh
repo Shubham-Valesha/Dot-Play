@@ -25,9 +25,15 @@ pactl set-default-sink smoke || true
 
 # WebKit's own console and media messages go to the log too.
 WEBKIT_DEBUG= G_MESSAGES_DEBUG= dot-music > smoke/app.log 2>&1 &
-sleep 20
+# The first start on a fresh machine can take a minute: wait for the window, then for the page.
+tries=0
+until xdotool search --onlyvisible --class dot-music > /dev/null 2>&1 || [ "$tries" -ge 60 ]; do
+  tries=$((tries + 1))
+  sleep 2
+done
+echo "window after about $((tries * 2))s" >> smoke/versions.txt
 xdotool search --onlyvisible --class dot-music | head -1 | xargs -r -I{} xdotool windowsize {} 1280 800 windowmove {} 0 0 || true
-sleep 12
+sleep 25
 
 shot() { import -window root "smoke/$1.png"; }
 sound() { echo "== $1" >> smoke/audio.txt; pactl list sink-inputs short >> smoke/audio.txt 2>&1 || true; }
