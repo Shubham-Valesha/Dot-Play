@@ -44,14 +44,15 @@ shot 1-home
 click 390 690
 sleep 10
 shot 2-mood-page
-# Wherever its first song is, one of these lands on a play control or a row.
-for point in "420 330" "420 420" "700 480"; do
-  set -- $point
-  xdotool mousemove "$1" "$2" click --repeat 2 --delay 120 1
-  sleep 8
-  shot "3-click-$1-$2"
-  sound "after $1 $2"
-done
+# The page's Play button, then (in case that did nothing) its first song.
+click 594 391
+sleep 12
+shot 3-after-play
+sound "after play"
+xdotool mousemove 456 534 click --repeat 2 --delay 120 1
+sleep 12
+shot 3-after-first-song
+sound "after first song"
 sleep 15
 shot 4-later
 sound "later"
