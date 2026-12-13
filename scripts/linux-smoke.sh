@@ -57,6 +57,38 @@ sleep 15
 shot 4-later
 sound "later"
 xwininfo -root -tree > smoke/windows.txt 2>&1 || true
+
+# A control: the same YouTube embed in Chrome on this machine. If Chrome is refused too, the
+# refusal is about this machine (a data-centre address), not about the app's web engine.
+mkdir -p control
+cat > control/index.html <<'HTML'
+<!doctype html><meta name="referrer" content="strict-origin-when-cross-origin"><pre id="out">started</pre>
+<div id="a"></div><div id="b"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+  var out = document.getElementById("out");
+  function say(text) { out.textContent += "\n" + text; }
+  function onYouTubeIframeAPIReady() {
+    [["a", "5qm8PH4xAss"], ["b", "dQw4w9WgXcQ"]].forEach(function (pair) {
+      new YT.Player(pair[0], { videoId: pair[1], playerVars: { autoplay: 1, mute: 1, origin: location.origin },
+        events: {
+          onReady: function (e) { say(pair[1] + " ready"); e.target.playVideo(); },
+          onError: function (e) { say(pair[1] + " ERROR " + e.data); },
+          onStateChange: function (e) { say(pair[1] + " state " + e.data); }
+        } });
+    });
+  }
+</script>
+HTML
+(cd control && python3 -m http.server 8765 > /dev/null 2>&1 &)
+sleep 1
+if command -v google-chrome > /dev/null; then
+  timeout 90 google-chrome --headless=new --no-sandbox --autoplay-policy=no-user-gesture-required \
+    --virtual-time-budget=25000 --dump-dom http://127.0.0.1:8765/index.html 2> /dev/null \
+    | sed -n '/<pre id="out">/,/<\/pre>/p' > smoke/chrome-control.txt || echo "chrome control failed" > smoke/chrome-control.txt
+else
+  echo "no chrome on this machine" > smoke/chrome-control.txt
+fi
 pkill dot-music || true
 sleep 2
 tail -c 30000 smoke/app.log > smoke/app-tail.log || true
