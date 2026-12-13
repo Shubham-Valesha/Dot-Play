@@ -50,7 +50,9 @@ impl From<&Update> for UpdateInfo {
 /// (`scripts/release.sh`), Windows reads it from the rolling `windows-latest` release
 /// (`.github/workflows/windows-release.yml`, endpoint set in `tauri.windows.conf.json`).
 pub fn init(app: &AppHandle) {
-    if cfg!(debug_assertions) {
+    // Linux installs are managed by the distro's package manager (pacman on Omarchy); the
+    // signed Tauri bundle cannot replace a package-managed binary, so do not check at all.
+    if cfg!(debug_assertions) || cfg!(target_os = "linux") {
         return;
     }
     let app = app.clone();
@@ -83,6 +85,12 @@ pub async fn check_for_update(app: AppHandle) -> Result<Option<UpdateInfo>, Stri
     if cfg!(debug_assertions) {
         return Err("Updates are off in development builds.".into());
     }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = &app;
+        return Err("Updates come with your system: run `pacman -Syu` to update dot(.)music.".into());
+    }
+    #[cfg(not(target_os = "linux"))]
     check(&app).await.map_err(|error| {
         log::warn!("manual update check failed: {error}");
         "Couldn't check for updates. Check your internet connection and try again.".to_string()
@@ -98,32 +106,40 @@ pub fn get_pending_update(state: tauri::State<'_, PendingUpdate>) -> Option<Upda
 /// Downloads and installs the pending update, then relaunches into it.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
-    let update = app
-        .state::<PendingUpdate>()
-        .0
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("No update is pending")?;
+    #[cfg(target_os = "linux")]
+    {
+        let _ = &app;
+        Err("Updates come with your system: run `pacman -Syu` to update dot(.)music.".into())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let update = app
+            .state::<PendingUpdate>()
+            .0
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or("No update is pending")?;
 
-    let mut downloaded: u64 = 0;
-    let progress_app = app.clone();
-    update
-        .download_and_install(
-            move |chunk, total| {
-                downloaded += chunk as u64;
-                let _ = progress_app.emit_to(
-                    "main",
-                    PROGRESS_EVENT,
-                    serde_json::json!({ "downloaded": downloaded, "total": total }),
-                );
-            },
-            || {},
-        )
-        .await
-        .map_err(|error| error.to_string())?;
+        let mut downloaded: u64 = 0;
+        let progress_app = app.clone();
+        update
+            .download_and_install(
+                move |chunk, total| {
+                    downloaded += chunk as u64;
+                    let _ = progress_app.emit_to(
+                        "main",
+                        PROGRESS_EVENT,
+                        serde_json::json!({ "downloaded": downloaded, "total": total }),
+                    );
+                },
+                || {},
+            )
+            .await
+            .map_err(|error| error.to_string())?;
 
-    // restart() skips the run loop's exit events, so put the menu bar panel back first.
-    crate::tray::prepare_exit(&app);
-    app.restart();
+        // restart() skips the run loop's exit events, so put the menu bar panel back first.
+        crate::tray::prepare_exit(&app);
+        app.restart();
+    }
 }

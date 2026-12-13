@@ -118,6 +118,17 @@ h1, h2, h3, h4, h5, h6, b, strong, th {
   }
 }
 
+/* WebKitGTK (Linux) does not composite `backdrop-filter`: it re-blurs the backdrop on the CPU
+   every frame. With the top bar, sidebar and player sitting fixed over the scrolling page, that
+   re-blur is what makes scrolling drop frames. The translucent fills are kept; only the blur is
+   dropped, which is what the panels already looked like here. */
+html.is-linux *,
+html.is-linux *::before,
+html.is-linux *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 /* macOS "Reduce transparency" (System Settings → Accessibility → Display): no frosted glass.
    Blur is turned off everywhere, and the panels that relied on it for legibility get a solid
    fill so nothing behind them shows through. */

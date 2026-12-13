@@ -56,8 +56,9 @@ pub(crate) fn same_webview_flags<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
 
 use player_server::{start_player_server, PlayerServerState};
 use session::SessionState;
+use tauri::Manager;
 #[cfg(not(debug_assertions))]
-use tauri::{ipc::CapabilityBuilder, Manager, Url};
+use tauri::{ipc::CapabilityBuilder, Url};
 
 /// Mirrors capabilities/default.json (a test keeps them in sync).
 #[cfg_attr(debug_assertions, allow(dead_code))]
@@ -199,15 +200,37 @@ pub fn run() {
         .manage(media_controls::LastNowPlaying::default())
         .manage(updater::PendingUpdate::default())
         .manage(desktop::GlobalKeys::default())
-        .manage(remote::RemoteHub::default())
+        .manage(remote::RemoteHub::default());
+
+    // Must be the first plugin: a second launch hands its arguments to the running app and
+    // exits before any other plugin is set up. Opening the app again brings it back.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // Autostart launches with --hidden: a second hidden launch (a session already
+        // running, say) must not pop the window up.
+        if args.iter().any(|arg| arg == "--hidden") {
+            return;
+        }
+        tray::show_main(app);
+    }));
+
+    let builder = builder
         // Info and up only: the default (trace) logs every websocket frame and window event, to the
         // terminal, the log file and the web views, which slows the app down.
         .plugin(tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(desktop::window_state_plugin())
-        .plugin(desktop::autostart_plugin())
-        .plugin(desktop::global_shortcut_plugin());
+        .plugin(desktop::autostart_plugin());
+
+    // global-hotkey speaks X11 only; on Wayland its keys would silently do nothing (and it
+    // could keep the app from starting at all without XWayland). Media keys still arrive
+    // through MPRIS, so the plugin is left out and Settings says why.
+    let builder = if desktop::global_shortcuts_supported() {
+        builder.plugin(desktop::global_shortcut_plugin())
+    } else {
+        builder
+    };
 
     let builder = if let Some(port) = local_app_port {
         builder.plugin(
@@ -268,6 +291,15 @@ pub fn run() {
             tray::init(app.handle(), tray_url)?;
             shortcuts::init(app.handle());
             updater::init(app.handle());
+
+            // Autostart passes --hidden so the app starts in the tray/Omarchy bar rather
+            // than throwing a window in front of the desktop at login.
+            #[cfg(target_os = "linux")]
+            if std::env::args().any(|arg| arg == "--hidden") {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
 
             session::restore_saved_state(app);
             remote::init(app.handle());

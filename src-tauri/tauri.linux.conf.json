@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": [
+      "deb"
+    ],
+    "createUpdaterArtifacts": false,
+    "category": "Music",
+    "shortDescription": "YouTube Music, quietly.",
+    "longDescription": "dot(.)music is a small YouTube Music desktop player with word-synced lyrics, four player styles, a phone remote and Listen Together rooms. Linux builds update with the system's package manager."
+  }
+}

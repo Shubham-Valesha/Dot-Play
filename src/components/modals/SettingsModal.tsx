@@ -16,7 +16,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Modal } from "./Modal";
 import type { FeedbackPrefs } from "../../lib/feedback";
-import { IDLE_CHOICES, IS_MAC, openImmersive, type IdleMinutes } from "../../lib/immersive";
+import { IDLE_CHOICES, IS_LINUX, IS_MAC, openImmersive, type IdleMinutes } from "../../lib/immersive";
 import { ImmersiveDisplays } from "./ImmersiveDisplays";
 import { PhoneRemoteSettings } from "./PhoneRemoteSettings";
 import { ScrobbleSettings } from "./ScrobbleSettings";
@@ -288,7 +288,19 @@ export function SettingsModal({
               <span className="about-app-name">dot(.)music</span>
               <span className="about-app-ver">Version {__APP_VERSION__} • Apple × Nothing design</span>
             </div>
-            {isTauriEnvironment() && <UpdateCheck />}
+            {isTauriEnvironment() &&
+              (IS_LINUX ? (
+                <div className="settings-row">
+                  <div className="settings-row-text">
+                    <span className="settings-label">Updates</span>
+                    <span className="settings-desc">
+                      Managed by your package manager. Update dot(.)music with the rest of your system (<code>pacman -Syu</code>).
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <UpdateCheck />
+              ))}
             {IS_MAC && isTauriEnvironment() && <BeatSyncProbe />}
             {IS_MAC && isTauriEnvironment() && <BeatSyncLive />}
           </div>

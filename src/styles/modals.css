@@ -49,6 +49,16 @@
   }
 }
 
+/* WebKitGTK (Linux) never renders `backdrop-filter`, so a glass dialog would sit as a faint
+   tint over unblurred page content and its text would fight the artwork behind it. Give the
+   dialog an opaque, top-lit panel there instead — the same dark tone the reduced-transparency
+   fallback below uses. macOS and Windows keep the real glass. */
+html.is-linux .nothing-modal-card {
+  background: linear-gradient(180deg, rgb(30, 30, 36), rgb(17, 17, 21));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .nothing-modal-header {
   display: flex;
   align-items: center;

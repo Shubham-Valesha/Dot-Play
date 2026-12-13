@@ -72,6 +72,9 @@ export function listDisplays(): Promise<ImmersiveDisplay[]> {
 /** The idle start and F-while-minimised use macOS APIs; elsewhere they're not offered. */
 export const IS_MAC = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac")
 
+/** Linux packages are updated by the distro's package manager, not by the app. */
+export const IS_LINUX = typeof navigator !== "undefined" && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
+
 export const IDLE_CHOICES = [0, 2, 5, 10] as const
 export type IdleMinutes = (typeof IDLE_CHOICES)[number]
 

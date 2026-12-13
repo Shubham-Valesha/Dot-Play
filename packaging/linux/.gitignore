@@ -1,0 +1,5 @@
+dot-music
+dot-music.png
+*.pkg.tar.zst
+pkg/
+src/

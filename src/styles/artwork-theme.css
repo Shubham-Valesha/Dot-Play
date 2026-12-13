@@ -95,10 +95,13 @@
   width: 46vmax;
   height: 46vmax;
   border-radius: 50%;
-  filter: blur(90px);
+  /* A soft radial gradient instead of `filter: blur(90px)`. A large filter blur has to be
+     re-run for the layer on every frame of the drift (WebKitGTK does this on the CPU, which
+     alone kept a core busy and made scrolling stutter). The gradient is the same soft glow
+     that paints once and is then only moved by the compositor. */
+  background: radial-gradient(circle closest-side, var(--blob-color), transparent 74%);
   opacity: 0;
   transition: opacity 0.8s ease;
-  will-change: transform;
 }
 
 .artwork-backdrop.has-mesh .artwork-blob {
@@ -106,63 +109,42 @@
 }
 
 .artwork-blob--a {
-  background: var(--theme-a);
+  --blob-color: var(--theme-a);
   top: -18vmax;
   left: -10vmax;
-  animation: artwork-drift-a 46s ease-in-out infinite alternate;
 }
 
 .artwork-blob--b {
-  background: var(--theme-b);
+  --blob-color: var(--theme-b);
   bottom: -20vmax;
   right: -12vmax;
-  animation: artwork-drift-b 54s ease-in-out infinite alternate;
 }
 
 .artwork-blob--c {
-  background: var(--theme-c);
+  --blob-color: var(--theme-c);
   top: 30%;
   left: 40%;
   width: 34vmax;
   height: 34vmax;
-  animation: artwork-drift-c 62s ease-in-out infinite alternate;
 }
 
 .artwork-blob--d {
-  background: var(--accent-red);
+  --blob-color: var(--accent-red);
   top: 55%;
   left: -8vmax;
   width: 26vmax;
   height: 26vmax;
   opacity: 0;
-  animation: artwork-drift-b 70s ease-in-out infinite alternate-reverse;
 }
 
 .artwork-backdrop.has-mesh .artwork-blob--d {
   opacity: 0.12;
 }
 
-@keyframes artwork-drift-a {
-  to {
-    transform: translate(14vmax, 10vmax) scale(1.12);
-  }
-}
-
-@keyframes artwork-drift-b {
-  to {
-    transform: translate(-16vmax, -8vmax) scale(0.92);
-  }
-}
-
-@keyframes artwork-drift-c {
-  to {
-    transform: translate(-12vmax, 12vmax) scale(1.18);
-  }
-}
-
-.artwork-backdrop.is-still .artwork-blob {
-  animation: none;
-}
+/* The blobs used to drift on a 46–70s loop. WebKitGTK does not composite that drift: it
+   re-rasterises the backdrop every frame and forces every `backdrop-filter` surface in front of
+   it to blur again, which pinned the web process near a full core and kept the whole app under
+   the display's refresh rate. The glow is kept; the motion is not. */
 
 /* Let the backdrop show through while the artwork theme is on. */
 .music-app-layout.is-artwork-theme > .app-body-container {

@@ -1,0 +1,40 @@
+# Maintainer: local build
+# A binary package for the checkout in this repository. Rebuild it with
+# `packaging/linux/build-package.sh` after changing the app; pacman then owns the install.
+pkgname=dot-music-bin
+pkgver=1.8.0
+pkgrel=1
+pkgdesc="A small, quiet YouTube Music player (prebuilt Tauri app)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/ansh-logics/Dot-Play"
+license=('MIT')
+provides=('dot-music')
+conflicts=('dot-music')
+depends=(
+  'gtk3'
+  'webkit2gtk-4.1'
+  'libayatana-appindicator'
+  'librsvg'
+  'gstreamer'
+  'gst-plugins-base'
+  'gst-plugins-good'
+  'gst-libav'
+)
+optdepends=(
+  'gst-plugins-bad: more codecs and media formats'
+  'gst-plugins-ugly: MP3 and other patented codecs'
+)
+options=('strip' '!debug')
+source=(
+  'dot-music'
+  'dot-music.desktop'
+  'dot-music.png'
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 "$srcdir/dot-music" "$pkgdir/usr/bin/dot-music"
+  install -Dm644 "$srcdir/dot-music.desktop" "$pkgdir/usr/share/applications/dot-music.desktop"
+  install -Dm644 "$srcdir/dot-music.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/dot-music.png"
+  install -Dm644 "$srcdir/dot-music.png" "$pkgdir/usr/share/pixmaps/dot-music.png"
+}

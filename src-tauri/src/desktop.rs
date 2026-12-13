@@ -23,9 +23,29 @@ pub(crate) fn window_state_plugin<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// Opens the app at login when the listener asks for it (a Launch Agent on the Mac).
+/// Opens the app at login when the listener asks for it (a Launch Agent on the Mac, a
+/// `.desktop` file in `~/.config/autostart` on Linux). On Linux it starts hidden, in the tray
+/// and the Omarchy bar, instead of covering the desktop right after login.
 pub(crate) fn autostart_plugin<R: Runtime>() -> TauriPlugin<R> {
-    tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None)
+    #[cfg(target_os = "linux")]
+    let args = Some(vec!["--hidden"]);
+    #[cfg(not(target_os = "linux"))]
+    let args = None;
+    tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, args)
+}
+
+/// Whether system-wide keys can be registered here. `global-hotkey` only knows X11: under
+/// Wayland its grabs never see keys pressed in native windows, and on a session without
+/// XWayland it cannot even start. Media keys do not use it (they come through MPRIS).
+pub(crate) fn global_shortcuts_supported() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
 }
 
 #[tauri::command]
@@ -111,6 +131,15 @@ pub(crate) fn set_global_shortcuts(
     enabled: bool,
     keys: Option<Vec<String>>,
 ) -> Result<(), String> {
+    if !global_shortcuts_supported() {
+        // The global-shortcut plugin is not registered here (see `run`), so return before
+        // asking for it. Turning them off is always fine; there is nothing to release.
+        if !enabled {
+            held.0.lock().map_err(|_| "Couldn't change the shortcuts.".to_string())?.clear();
+            return Ok(());
+        }
+        return Err("System-wide keys aren't available under Wayland. Use the media keys or Omarchy's media widget instead.".to_string());
+    }
     let chosen = if enabled { chosen_shortcuts(keys)? } else { Vec::new() };
     let registry = app.global_shortcut();
     let _ = registry.unregister_all();

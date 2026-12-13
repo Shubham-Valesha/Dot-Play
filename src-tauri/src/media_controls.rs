@@ -67,7 +67,9 @@ pub fn init(app: &AppHandle) {
     macos::register_remote_commands(app);
     #[cfg(windows)]
     crate::smtc::register(app);
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    linux::init(app);
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     let _ = app;
 }
 
@@ -109,7 +111,12 @@ pub async fn set_now_playing(app: AppHandle, info: Option<NowPlayingInfo>) -> Re
     #[cfg(windows)]
     app.run_on_main_thread(move || crate::smtc::publish(info))
         .map_err(|e| e.to_string())?;
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = &app;
+        linux::publish(info);
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     let _ = (app, info);
     Ok(())
 }
@@ -314,5 +321,246 @@ mod macos {
                 MPNowPlayingPlaybackState::Paused
             });
         }
+    }
+}
+
+/// Linux: MPRIS, the standard media interface every desktop (and Omarchy's media widget)
+/// speaks. The player is exposed on the session bus as `org.mpris.MediaPlayer2.dotmusic`,
+/// and the buttons of media keys, the desktop widget and `playerctl` come back into the
+/// app as the same `media-control` events macOS and Windows use.
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{MediaControlAction, NowPlayingInfo};
+    use mpris_server::{Metadata, PlaybackStatus, Player, Time, TrackId};
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+    use tauri::AppHandle;
+    use tokio::sync::mpsc;
+
+    enum Command {
+        Publish(Option<NowPlayingInfo>),
+    }
+
+    /// The MPRIS player owns `Rc`s and must be polled on one thread, so it lives on its own
+    /// thread with a single-threaded runtime; updates arrive over this channel.
+    static COMMANDS: OnceLock<mpsc::UnboundedSender<Command>> = OnceLock::new();
+
+    pub fn init(app: &AppHandle) {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        if COMMANDS.set(sender).is_err() {
+            return;
+        }
+        let app = app.clone();
+        let spawned = std::thread::Builder::new()
+            .name("dot-music-mpris".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        log::warn!("MPRIS runtime unavailable: {error}");
+                        return;
+                    }
+                };
+                runtime.block_on(run(app, receiver));
+            });
+        if let Err(error) = spawned {
+            log::warn!("MPRIS thread unavailable: {error}");
+        }
+    }
+
+    pub fn publish(info: Option<NowPlayingInfo>) {
+        if let Some(sender) = COMMANDS.get() {
+            let _ = sender.send(Command::Publish(info));
+        }
+    }
+
+    async fn run(app: AppHandle, mut commands: mpsc::UnboundedReceiver<Command>) {
+        let player = match Player::builder("dotmusic")
+            .identity("dot(.)music")
+            .desktop_entry("dot-music")
+            .can_raise(true)
+            .can_play(true)
+            .can_pause(true)
+            .can_go_next(true)
+            .can_go_previous(true)
+            .can_seek(true)
+            .minimum_rate(0.25)
+            .maximum_rate(4.0)
+            .build()
+            .await
+        {
+            Ok(player) => player,
+            Err(error) => {
+                log::warn!("MPRIS unavailable: {error}");
+                return;
+            }
+        };
+
+        connect(&app, &player);
+
+        // `run` is the D-Bus dispatcher; the ticker keeps `Position` moving while the
+        // frontend is not sending updates (MPRIS clients read it when they need it).
+        let runner = player.run();
+        tokio::pin!(runner);
+        let mut ticker = tokio::time::interval(Duration::from_secs(1));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut timeline: Option<Timeline> = None;
+
+        loop {
+            tokio::select! {
+                _ = &mut runner => break,
+                command = commands.recv() => match command {
+                    Some(Command::Publish(info)) => timeline = apply(&player, info, timeline.as_ref()).await,
+                    None => break,
+                },
+                _ = ticker.tick() => {
+                    if let Some(timeline) = &timeline {
+                        player.set_position(Time::from_micros(seconds_to_micros(timeline.position())));
+                    }
+                }
+            }
+        }
+    }
+
+    fn connect(app: &AppHandle, player: &Player) {
+        let emit = {
+            let app = app.clone();
+            move |action| super::emit_action(&app, action)
+        };
+
+        player.connect_play({
+            let emit = emit.clone();
+            move |_| emit(MediaControlAction::Play)
+        });
+        player.connect_pause({
+            let emit = emit.clone();
+            move |_| emit(MediaControlAction::Pause)
+        });
+        player.connect_play_pause({
+            let emit = emit.clone();
+            move |_| emit(MediaControlAction::Toggle)
+        });
+        player.connect_stop({
+            let emit = emit.clone();
+            move |_| emit(MediaControlAction::Pause)
+        });
+        player.connect_next({
+            let emit = emit.clone();
+            move |_| emit(MediaControlAction::Next)
+        });
+        player.connect_previous({
+            let emit = emit.clone();
+            move |_| emit(MediaControlAction::Previous)
+        });
+        player.connect_seek({
+            let emit = emit.clone();
+            move |player, offset| {
+                let position = micros_to_seconds(player.position().as_micros()) + micros_to_seconds(offset.as_micros());
+                emit(MediaControlAction::Seek { position: position.max(0.0) });
+            }
+        });
+        player.connect_set_position({
+            let emit = emit.clone();
+            move |_player, _track, position| {
+                emit(MediaControlAction::Seek { position: micros_to_seconds(position.as_micros()).max(0.0) });
+            }
+        });
+
+        // Clicking the player's name in a media widget brings the app back.
+        let app = app.clone();
+        player.connect_raise(move |_| crate::tray::show_main(&app));
+    }
+
+    /// A position sampled at `updated_at`, so it can be projected forward the way MPRIS
+    /// clients expect (`Rate` plus periodic `Position`).
+    struct Timeline {
+        updated_at: Instant,
+        position: f64,
+        is_playing: bool,
+        rate: f64,
+    }
+
+    impl Timeline {
+        fn position(&self) -> f64 {
+            let elapsed = if self.is_playing {
+                self.updated_at.elapsed().as_secs_f64() * self.rate
+            } else {
+                0.0
+            };
+            (self.position + elapsed).max(0.0)
+        }
+    }
+
+    /// How far the reported position may sit from the projected one before it counts as a
+    /// seek (the frontend resyncs drift within a couple of seconds, so this stays clear of it).
+    const SEEK_THRESHOLD_S: f64 = 2.5;
+
+    async fn apply(player: &Player, info: Option<NowPlayingInfo>, previous: Option<&Timeline>) -> Option<Timeline> {
+        let Some(info) = info else {
+            let _ = player.set_playback_status(PlaybackStatus::Stopped).await;
+            let _ = player
+                .set_metadata(Metadata::builder().trackid(TrackId::NO_TRACK).build())
+                .await;
+            player.set_position(Time::ZERO);
+            return None;
+        };
+
+        let mut metadata = Metadata::builder()
+            .trackid(TrackId::try_from(track_path(&info)).unwrap_or(TrackId::NO_TRACK))
+            .title(info.title.clone());
+        if !info.artist.trim().is_empty() {
+            metadata = metadata.artist([info.artist.clone()]);
+        }
+        if let Some(album) = info.album.as_ref().filter(|album| !album.trim().is_empty()) {
+            metadata = metadata.album(album.clone());
+        }
+        if info.duration.is_finite() && info.duration > 0.0 {
+            metadata = metadata.length(Time::from_micros(seconds_to_micros(info.duration)));
+        }
+        if let Some(artwork) = info.artwork_url.as_ref().filter(|url| !url.trim().is_empty()) {
+            metadata = metadata.art_url(artwork.clone());
+        }
+        let _ = player.set_metadata(metadata.build()).await;
+
+        let _ = player
+            .set_playback_status(if info.is_playing { PlaybackStatus::Playing } else { PlaybackStatus::Paused })
+            .await;
+
+        let rate = info.rate.filter(|rate| rate.is_finite() && *rate > 0.0).unwrap_or(1.0);
+        let rate = rate.clamp(0.25, 4.0);
+        let _ = player.set_rate(rate).await;
+
+        let position = info.position.max(0.0);
+        player.set_position(Time::from_micros(seconds_to_micros(position)));
+
+        // A jump the clock can't explain is a seek the listener made in the app; tell the
+        // clients so their progress bars snap instead of easing to the new spot.
+        if let Some(previous) = previous {
+            if (position - previous.position()).abs() > SEEK_THRESHOLD_S {
+                let _ = player.seeked(Time::from_micros(seconds_to_micros(position))).await;
+            }
+        }
+
+        Some(Timeline { updated_at: Instant::now(), position, is_playing: info.is_playing, rate })
+    }
+
+    /// MPRIS needs a D-Bus object path, which may only hold letters, digits and underscores.
+    fn track_path(info: &NowPlayingInfo) -> String {
+        let id = info.video_id.as_deref().unwrap_or(&info.title);
+        let safe: String = id
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+            .take(64)
+            .collect();
+        let safe = if safe.is_empty() { "unknown".to_string() } else { safe };
+        format!("/com/anshbhatt/dotmusic/track/{safe}")
+    }
+
+    fn seconds_to_micros(seconds: f64) -> i64 {
+        (seconds.clamp(0.0, i64::MAX as f64 / 1_000_000.0) * 1_000_000.0).round() as i64
+    }
+
+    fn micros_to_seconds(micros: i64) -> f64 {
+        micros as f64 / 1_000_000.0
     }
 }

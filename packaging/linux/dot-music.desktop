@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=dot(.)music
+GenericName=Music Player
+Comment=YouTube Music, quietly.
+Exec=dot-music
+TryExec=dot-music
+Icon=dot-music
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;youtube;ytmusic;player;streaming;
+StartupNotify=true
+StartupWMClass=dot-music

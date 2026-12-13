@@ -1,8 +1,8 @@
-# dot(.)music: a YouTube Music desktop app for Mac and Windows
+# dot(.)music: a YouTube Music desktop app for Mac, Windows and Linux
 
 ![dot(.)music, a YouTube Music desktop player, showing synced lyrics](docs/social-preview.png)
 
-**dot(.)music is a free, open-source YouTube Music desktop app for macOS and Windows.** It plays your YouTube Music library in its own small, fast window, with word-synced lyrics, four player styles (including a spinning vinyl and a cassette deck), a phone remote, and Listen Together rooms for listening with friends in sync.
+**dot(.)music is a free, open-source YouTube Music desktop app for macOS, Windows and Linux.** It plays your YouTube Music library in its own small, fast window, with word-synced lyrics, four player styles (including a spinning vinyl and a cassette deck), a phone remote, and Listen Together rooms for listening with friends in sync.
 
 [**Download for Mac or Windows**](https://dot-music.anshbhatt.space/#install) · [Website](https://dot-music.anshbhatt.space) · [Latest release](https://github.com/ansh-logics/Dot-Play/releases/latest) · [Report an issue](https://github.com/ansh-logics/Dot-Play/issues)
 
@@ -20,7 +20,7 @@ If you like it, a star helps other people find it.
 - **Menu bar mini player.** One click away, and it uses no memory while it is closed.
 - **Native controls.** Media keys, AirPods, Control Center and the lock screen.
 - **Small and fast.** Built with Tauri and Rust instead of a bundled browser: the app is about 17 MB and the download about 6 MB.
-- **Automatic updates** on both Mac and Windows.
+- **Automatic updates** on Mac and Windows; on Linux the package manager handles them.
 
 | Apple style | Vinyl style |
 | --- | --- |
@@ -50,6 +50,17 @@ Requires 64-bit Windows 10 or 11.
 
 Download the installer (`.exe`) from the newest `windows-v*` entry on the [releases page](https://github.com/ansh-logics/Dot-Play/releases) and run it. The installer is not code-signed yet, so SmartScreen may stop it: click **More info**, then **Run anyway**. Updates install themselves after that.
 
+### Linux
+
+Requires a GTK/WebKitGTK desktop (built and tested on Omarchy/Hyprland under Wayland). There is no prebuilt release yet; build it from source:
+
+```bash
+npm ci
+packaging/linux/build-package.sh
+```
+
+That builds the app and installs it as a small pacman package, so **dot(.)music** shows up in the app launcher with its icon and updates with the rest of your system. See [`packaging/linux/README.md`](packaging/linux/README.md) for the runtime packages and what the Linux build does and does not support.
+
 ## FAQ
 
 **Is it free?** Yes. dot(.)music is free and the code is in this repository.
@@ -58,7 +69,7 @@ Download the installer (`.exe`) from the newest `windows-v*` entry on the [relea
 
 **Is this an official YouTube Music app?** No. dot(.)music is an independent project and is not affiliated with or endorsed by YouTube or Google.
 
-**Is there a Linux or Intel Mac version?** Not yet. It runs on Apple silicon Macs and on Windows today.
+**Is there a Linux or Intel Mac version?** Linux runs from source today (see [Install → Linux](#linux)): MPRIS media keys, the tray and the desktop launcher all work, while a few macOS-only extras (system-audio beat sync, lyric alternates) do not. There is no Intel Mac version.
 
 More answers are on the [website](https://dot-music.anshbhatt.space/#faq).
 
@@ -100,6 +111,7 @@ The visible player is dot(.)music's own interface. A hidden YouTube player is th
 - Node.js 20 or newer
 - Rust toolchain
 - Xcode Command Line Tools on macOS
+- `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator` and the GStreamer plugin packages on Linux (see [`packaging/linux/README.md`](packaging/linux/README.md))
 
 ### Run in the browser
 
